@@ -127,15 +127,26 @@ body {
   margin-top: 2.5mm;
 }
 
-.meta {
-  margin-top: auto;
-  padding-top: 9mm;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3mm 12mm;
-  font-size: 20pt;
+/* hero body: headline (right) + enlarged credits card (left) */
+.hero-body { display: flex; align-items: stretch; gap: 12mm; margin: 5mm 0 2mm; flex: 1; }
+.hero-headings { flex: 1 1 54%; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.hero-assets { flex: 1 1 46%; display: flex; align-items: flex-start; gap: 8mm; }
+.credits {
+  flex: 1 1 auto;
+  height: 84mm;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 5mm;
+  padding: 6mm 8mm;
+  display: flex; flex-direction: column; justify-content: space-around;
 }
-.meta .k { font-weight: 800; color: var(--green-tint); margin-inline-end: 2mm; }
+.crow .k {
+  display: block;
+  font-family: 'Rubik', sans-serif; font-weight: 800;
+  font-size: 14pt; letter-spacing: 1.2pt; text-transform: uppercase;
+  color: var(--green-tint); margin-bottom: 1mm;
+}
+.crow .v { font-family: 'Rubik', sans-serif; font-weight: 600; font-size: 22pt; color: #fff; line-height: 1.12; }
 
 /* hero pipeline: voice → AI → rating → memory */
 .flow { display: flex; align-items: center; gap: 3mm; margin: 5mm 0 1mm; flex-wrap: nowrap; }
@@ -152,25 +163,16 @@ body {
 .fic { width: 1.5em; height: 1.5em; fill: var(--green-tint); flex: none; }
 .farr { width: 6mm; height: 6mm; fill: none; stroke: rgba(255,255,255,0.55); stroke-width: 2.4; flex: none; }
 
-/* hero right rail: QR + voice equalizer motif */
-.hero-rail {
-  flex: none;
-  width: 70mm;
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-}
+/* QR tile — same height as the credits card, top-aligned beside it */
+.qr-block { flex: none; display: flex; flex-direction: column; align-items: center; }
 .qr {
   background: #fff;
   border-radius: 4mm;
   padding: 3.5mm;
   box-shadow: var(--shadow-lg);
-  width: 66mm;
+  width: 84mm; height: 84mm;
 }
-.qr img { width: 100%; display: block; }
+.qr img { width: 100%; height: 100%; display: block; }
 .qr-cap {
   display: block;
   text-align: center;
@@ -178,10 +180,8 @@ body {
   font-weight: 600;
   font-size: 14pt;
   color: #d6ecff;
-  margin-top: 3mm;
+  margin-top: 2.5mm;
 }
-.eq { display: flex; align-items: flex-end; gap: 2.4mm; height: 26mm; margin-top: 4mm; }
-.eq span { width: 3.4mm; border-radius: 2mm; background: linear-gradient(var(--green-tint), var(--blue-tint)); opacity: .9; }
 
 /* ============================ PANELS ============================ */
 .panel {
