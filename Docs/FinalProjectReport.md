@@ -49,7 +49,7 @@
 
 ה-Wrapper פועל כשכבת הפשטה כללית שאינה תלויה בדומיין — ניתן להחליף את הפרסונה (System Prompt) ולהפוך את אותה מערכת ליועץ רפואי, שירות לקוחות, או מדריך מוזיאון ללא שינוי קוד. כהוכחת ישימות (PoC), יושם "Ruppin Academic Advisor" — יועץ קבלה אקדמי למרכז האקדמי רופין.
 
-המערכת פרוסה בייצור על Azure ונגישה בכתובת: `https://happy-tree-0db27ad0f.7.azurestaticapps.net`
+המערכת פרוסה בייצור על Azure ונגישה בכתובת: `https://www.ruppinacademicadvisor.net`
 
 ---
 
@@ -399,7 +399,7 @@ V. **מצב שיחה (Conversation Mode)**: דיאלוג קולי רציף עם 
 
 | שירות | כתובת |
 |---|---|
-| Frontend (React) | `https://happy-tree-0db27ad0f.7.azurestaticapps.net` |
+| Frontend (React) | `https://www.ruppinacademicadvisor.net` (וכן `https://happy-tree-0db27ad0f.7.azurestaticapps.net`, מפנה לדומיין) |
 | .NET API | `https://rina-api-05111937.azurewebsites.net` |
 | Python AI Service | `https://rina-ai-05111937.azurewebsites.net` |
 | MongoDB | Atlas Cluster M0, Region: US East |
