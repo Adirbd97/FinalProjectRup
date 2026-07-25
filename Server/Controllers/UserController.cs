@@ -15,35 +15,6 @@ public class UserController : ControllerBase
         _userService = userService;
     }
 
-    [HttpGet]
-    public IActionResult Get([FromQuery] string? email)
-    {
-        if (!string.IsNullOrWhiteSpace(email))
-        {
-            var found = _userService.FindByEmail(email);
-            if (found is null)
-            {
-                return NotFound(new { error = "User not found" });
-            }
-
-            return Ok(found);
-        }
-
-        return Ok(_userService.GetUsers());
-    }
-
-    [HttpGet("{userId}")]
-    public IActionResult GetById(string userId)
-    {
-        var user = _userService.FindById(userId);
-        if (user is null)
-        {
-            return NotFound(new { error = "User not found" });
-        }
-
-        return Ok(user);
-    }
-
     [HttpPost("register")]
     public IActionResult Register([FromBody] RegisterUserRequest? request)
     {
@@ -83,113 +54,18 @@ public class UserController : ControllerBase
         return Ok(user);
     }
 
-    [HttpPut("{userId}")]
-    public IActionResult Update(string userId, [FromBody] UpdateUserRequest? request)
-    {
-        if (request is null)
-        {
-            return BadRequest(new { error = "Request body is required" });
-        }
-
-        try
-        {
-            var user = _userService.UpdateProfile(
-                userId,
-                request.Name,
-                request.Organization,
-                request.Password);
-
-            if (user is null)
-            {
-                return NotFound(new { error = "User not found" });
-            }
-
-            return Ok(user);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-    }
-
-    [HttpPut("{userId}/admin")]
-    public IActionResult ToggleAdmin(string userId, [FromBody] ToggleAdminRequest? request)
-    {
-        if (request is null)
-        {
-            return BadRequest(new { error = "Request body is required" });
-        }
-
-        try
-        {
-            var result = _userService.ToggleAdmin(userId, request.IsAdmin);
-            if (!result)
-            {
-                return NotFound(new { error = "User not found" });
-            }
-
-            return Ok(new
-            {
-                message = $"User admin status updated to {request.IsAdmin}",
-                isAdmin = request.IsAdmin
-            });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-    }
-
-    [HttpPut("{userId}/status")]
-    public IActionResult ToggleStatus(string userId, [FromBody] ToggleStatusRequest? request)
-    {
-        if (request is null)
-        {
-            return BadRequest(new { error = "Request body is required" });
-        }
-
-        try
-        {
-            var result = _userService.ToggleStatus(userId, request.IsActive);
-            if (!result)
-            {
-                return NotFound(new { error = "User not found" });
-            }
-
-            return Ok(new
-            {
-                message = $"User account {(request.IsActive ? "activated" : "deactivated")}",
-                isActive = request.IsActive
-            });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-    }
-
-    [HttpDelete("{userId}")]
-    public IActionResult Delete(string userId)
-    {
-        try
-        {
-            var result = _userService.DeleteUser(userId);
-            if (!result)
-            {
-                return NotFound(new { error = "User not found" });
-            }
-
-            return Ok(new { message = "User deleted successfully" });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-    }
+    // This controller intentionally exposes registration and login only.
+    //
+    // Reading users, promoting/demoting, deactivating and deleting are administrative
+    // actions and live in AdminController, where every action verifies IsAdmin before it
+    // runs. The unauthenticated duplicates that used to sit here were removed - nothing
+    // called them, and each was reachable without any credential:
+    //   GET    /api/user            listed every user record, including e-mail addresses
+    //   GET    /api/user/{id}       read any single user record
+    //   PUT    /api/user/{id}       overwrote any user's name/organization/password
+    //   PUT    /api/user/{id}/admin granted any caller admin rights
+    //   PUT    /api/user/{id}/status
+    //   DELETE /api/user/{id}
 }
 
 // Request/Response Classes
@@ -217,26 +93,3 @@ public class LoginRequest
     public string? Password { get; set; }
 }
 
-public class UpdateUserRequest
-{
-    [JsonPropertyName("name")]
-    public string? Name { get; set; }
-
-    [JsonPropertyName("organization")]
-    public string? Organization { get; set; }
-
-    [JsonPropertyName("password")]
-    public string? Password { get; set; }
-}
-
-public class ToggleAdminRequest
-{
-    [JsonPropertyName("isAdmin")]
-    public bool IsAdmin { get; set; }
-}
-
-public class ToggleStatusRequest
-{
-    [JsonPropertyName("isActive")]
-    public bool IsActive { get; set; }
-}
