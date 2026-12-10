@@ -1,6 +1,18 @@
 # Ruppin Academic Advisor - AI and Robotics Wrapper
 **Final Project 2025-2026 | Ruppin Academic Center**
 
+**Team:** Nevo Iflah · Liel Yardeni · Adir Ben Dayan  
+**Academic Advisor:** Dr. Rina Zviel-Girshin
+
+> Originally developed in [nevoiflah/FinalProjectRina](https://github.com/nevoiflah/FinalProjectRina). This repository keeps the full commit history of the team.
+
+## Project Poster
+
+| Hebrew (עברית) | English |
+|---|---|
+| [![Hebrew poster](Docs/poster/poster-preview.png)](Docs/poster/poster-preview.pdf) | [![English poster](Docs/poster/poster-preview.en.png)](Docs/poster/poster-preview.en.pdf) |
+| [PDF](Docs/poster/poster-preview.pdf) · [HTML source](Docs/poster/poster.html) | [PDF](Docs/poster/poster-preview.en.pdf) · [HTML source](Docs/poster/poster.en.html) |
+
 ## 1. Project Overview
 This project represents a comprehensive software wrapper designed to bridge the gap between human interaction and robotic systems (virtual or physical). It integrates advanced Text-to-Speech (TTS) and Speech-to-Text (STT) capabilities with Generative AI to facilitate natural, spoken dialogue.
 
