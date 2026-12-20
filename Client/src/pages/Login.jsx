@@ -24,8 +24,7 @@ const Login = () => {
 
         try {
             setLoading(true);
-            const user = await loginUser(email, password);
-            localStorage.setItem('chatUser', JSON.stringify(user));
+            await loginUser(email, password);
             navigate('/chat');
         } catch (err) {
             setError(err.response?.data?.error || err.message || 'Login failed.');

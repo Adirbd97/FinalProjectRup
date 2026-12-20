@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, Send, LogOut, LayoutDashboard, Globe, Volume2, VolumeX, AlertCircle, ThumbsUp, ThumbsDown } from 'lucide-react';
-import { sendChatMessage, getSttTranscript, getTtsAudio, endSession, submitFeedback } from '../api';
+import { sendChatMessage, getSttTranscript, getTtsAudio, currentConversation, logOut, endSession, submitFeedback } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 
 // Conversation style -> TTS voice + a tone directive for the system prompt.
@@ -17,7 +17,7 @@ const AUDIENCE_PERSONA = {
     simple: 'The listener may be a child, an elderly person, or someone who needs accessibility: use very simple words and short sentences, avoid jargon, and briefly explain any term you use.',
 };
 
-const Chat = () => {
+const Chat = ({ user }) => {
     const [messages, setMessages] = useState([]);
     const [inputVal, setInputVal] = useState('');
     const [loading, setLoading] = useState(false);
@@ -42,8 +42,6 @@ const Chat = () => {
     const navigate = useNavigate();
     const { t, language, toggleLanguage } = useLanguage();
 
-    const userStr = localStorage.getItem('chatUser');
-    const user = userStr ? JSON.parse(userStr) : null;
     const userId = user?.userId || user?.UserId;
     const isAdmin = user?.isAdmin || user?.IsAdmin;
 
@@ -53,7 +51,16 @@ const Chat = () => {
             ? `مرحبًا بك في مركز روبين الأكاديمي، ${user?.name?.split(' ')[0] || 'طالب'}! كيف يمكنني مساعدتك اليوم؟`
             : `ברוך הבא למרכז האקדמי רופין, ${user?.name?.split(' ')[0] || 'סטודנט'}! איך אוכל לעזור לך היום?`;
 
-        setMessages([{ sender: 'bot', text: greeting }]);
+        let active = true;
+        setLoading(true);
+        setFeedback({});
+        currentConversation().then(turns => {
+            if (active) setMessages([{ sender: 'bot', text: greeting }, ...turns.map(turn => ({
+                sender: turn.role === 'user' ? 'user' : 'bot', text: turn.content,
+            }))]);
+        }).catch(() => { if (active) setInputError(language === 'he' ? 'טעינת השיחה נכשלה.' : 'تعذّر تحميل المحادثة.'); })
+          .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
     }, [language, user?.name]);
 
     useEffect(() => {
@@ -75,6 +82,7 @@ const Chat = () => {
         try {
             await submitFeedback(userId, question, messages[idx].text, rating);
         } catch (err) {
+            setFeedback(prev => { const next = { ...prev }; delete next[idx]; return next; });
             console.error('Feedback failed:', err);
         }
     };
@@ -86,7 +94,7 @@ const Chat = () => {
 
     const handleSend = async () => {
         const text = inputVal.trim();
-        if (!text) return;
+        if (!text || loading) return;
 
         if (!validateInputLanguage(text)) {
             setInputError(t('inputError'));
@@ -111,42 +119,52 @@ const Chat = () => {
             const persona = [STYLE_PERSONA[style], AUDIENCE_PERSONA[audience]].filter(Boolean).join(' ');
             const response = await sendChatMessage(text, userId, history, t('aiPrompt'), persona);
 
-            try {
-                if (autoPlayVoice) {
-                    // Fetch audio while still showing "thinking" (loading is true)
-                    const audioBlob = await getTtsAudio(response.reply, STYLE_VOICE[style], AUDIENCE_SPEED[audience]);
-                    const audioUrl = URL.createObjectURL(audioBlob);
-                    const audio = new Audio(audioUrl);
-
-                    // Now show the text, stop loading, and play audio simultaneously
-                    setMessages(prev => [...prev, { sender: 'bot', text: response.reply }]);
-                    setLoading(false);
-
-                    audio.onended = () => {
-                        URL.revokeObjectURL(audioUrl);
-                    };
-
-                    await audio.play();
-                } else {
-                    // If autoPlayVoice is disabled, just show the text immediately
-                    setMessages(prev => [...prev, { sender: 'bot', text: response.reply }]);
-                    setLoading(false);
-                }
-            } catch (ttsErr) {
-                console.error("Failed to play TTS audio:", ttsErr);
-                // Fallback: show text even if audio fails
-                setMessages(prev => [...prev, { sender: 'bot', text: response.reply }]);
-                setLoading(false);
+            setMessages(prev => [...prev, { sender: 'bot', text: response.reply }]);
+            if (autoPlayVoice && import.meta.env.VITE_SERVER_SPEECH === 'true') {
+                getTtsAudio(response.reply, STYLE_VOICE[style], AUDIENCE_SPEED[audience]).then(blob => {
+                    const url = URL.createObjectURL(blob);
+                    const audio = new Audio(url);
+                    audio.onended = () => URL.revokeObjectURL(url);
+                    audio.play().catch(() => URL.revokeObjectURL(url));
+                }).catch(() => {});
+            } else if (autoPlayVoice && window.speechSynthesis) {
+                const speech = new SpeechSynthesisUtterance(response.reply);
+                speech.lang = language === 'ar' ? 'ar' : 'he-IL';
+                speech.rate = AUDIENCE_SPEED[audience];
+                window.speechSynthesis.speak(speech);
             }
-
         } catch {
-            setMessages(prev => [...prev, { sender: 'bot', text: 'Error communicating with server.' }]);
+            setInputError(language === 'he' ? 'שליחת ההודעה נכשלה. אפשר לנסות שוב.' : 'تعذّر إرسال الرسالة. حاول مرة أخرى.');
+            setInputVal(text);
+            setMessages(prev => prev.slice(0, -1));
+        } finally {
             setLoading(false);
         }
     };
 
+    const recognitionRef = useRef(null);
+    useEffect(() => () => {
+        recognitionRef.current?.abort();
+        window.speechSynthesis?.cancel();
+    }, []);
     const startRecording = async () => {
         try {
+            if (import.meta.env.VITE_SERVER_SPEECH !== 'true') {
+                const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (!Recognition) {
+                    setInputError(language === 'he' ? 'הדפדפן הזה אינו תומך בהכתבה. אפשר להקליד שאלה.' : 'هذا المتصفح لا يدعم الإملاء. يمكنك كتابة سؤالك.');
+                    return;
+                }
+                const recognition = new Recognition();
+                recognitionRef.current = recognition;
+                recognition.lang = language === 'ar' ? 'ar' : 'he-IL';
+                recognition.onresult = event => setInputVal(event.results[0][0].transcript);
+                recognition.onend = () => { setRecording(false); recognitionRef.current = null; };
+                recognition.onerror = () => setRecording(false);
+                recognition.start();
+                setRecording(true);
+                return;
+            }
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             mediaRecorderRef.current = new MediaRecorder(stream);
             audioChunksRef.current = [];
@@ -207,6 +225,7 @@ const Chat = () => {
     };
 
     const stopRecording = () => {
+        recognitionRef.current?.stop();
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
             mediaRecorderRef.current.stop();
             mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
@@ -227,8 +246,7 @@ const Chat = () => {
     };
 
     const handleLogout = async () => {
-        if (userId) await endSession(userId);
-        localStorage.removeItem('chatUser');
+        try { await endSession(userId); } finally { await logOut(); }
         navigate('/login');
     };
 
@@ -242,6 +260,9 @@ const Chat = () => {
                 <span>{language === 'he' ? 'עברית' : 'العربية'}</span>
             </button>
             <div className="chat-container">
+                <small style={{ textAlign: 'center', padding: '6px' }}>{language === 'he'
+                    ? 'פרויקט סטודנטים. השיחות נשמרות וגלויות למנהלי המערכת. מומלץ להשתמש בשם בדוי ולהימנע מפרטים אישיים.'
+                    : 'مشروع طلابي. تُحفظ المحادثات ويمكن للمشرفين قراءتها. يُفضّل استخدام اسم مستعار وتجنّب التفاصيل الشخصية.'}</small>
                 <header className="chat-header">
                     <div className="chat-title-block with-toggle-space">
                         <h2>{user?.name || t('user')}</h2>

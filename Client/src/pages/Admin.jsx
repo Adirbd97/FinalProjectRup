@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LogOut, ArrowRight, Globe, Check, X, Trash2 } from 'lucide-react';
 import {
+    logOut,
     fetchAdminStats,
     fetchLearningQueue,
     fetchLearnedFacts,
@@ -11,7 +12,7 @@ import {
 } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 
-const Admin = ({ guest, onExit }) => {
+const Admin = () => {
     const [tab, setTab] = useState('sessions');
     const [stats, setStats] = useState([]);
     const [candidates, setCandidates] = useState([]);
@@ -21,14 +22,11 @@ const Admin = ({ guest, onExit }) => {
     const navigate = useNavigate();
     const { t, language, toggleLanguage } = useLanguage();
 
-    const userStr = guest ? null : localStorage.getItem('chatUser');
-    const user = guest || (userStr ? JSON.parse(userStr) : null);
-    const adminId = user?.userId || user?.UserId;
 
     useEffect(() => {
         const loadStats = async () => {
             try {
-                const data = await fetchAdminStats(adminId);
+                const data = await fetchAdminStats();
                 setStats(data);
             } catch {
                 setError('Failed to load stats. Check server connection.');
@@ -37,37 +35,37 @@ const Admin = ({ guest, onExit }) => {
             }
         };
         loadStats();
-    }, [adminId]);
+    }, []);
 
     const loadLearning = useCallback(async () => {
         try {
             const [queue, facts] = await Promise.all([
-                fetchLearningQueue(adminId),
-                fetchLearnedFacts(adminId),
+                fetchLearningQueue(),
+                fetchLearnedFacts(),
             ]);
             setCandidates(queue);
             setLearned(facts);
         } catch {
             setError('Failed to load learning data.');
         }
-    }, [adminId]);
+    }, []);
 
     useEffect(() => {
         if (tab === 'learning') loadLearning();
     }, [tab, loadLearning]);
 
     const handleApprove = async (id) => {
-        await approveLearningCandidate(adminId, id);
+        await approveLearningCandidate(id);
         await loadLearning();
     };
 
     const handleReject = async (id) => {
-        await rejectLearningCandidate(adminId, id);
+        await rejectLearningCandidate(id);
         setCandidates(prev => prev.filter(c => c.id !== id));
     };
 
     const handlePrune = async (id) => {
-        await pruneLearnedFact(adminId, id);
+        await pruneLearnedFact(id);
         setLearned(prev => prev.filter(f => f.id !== id));
     };
 
@@ -92,9 +90,8 @@ const Admin = ({ guest, onExit }) => {
                         <button className="icon-btn header-icon-btn" onClick={() => navigate('/chat')} title={t('backToChat')}>
                             <ArrowRight size={20} />
                         </button>
-                        <button className="icon-btn" onClick={() => {
-                            if (onExit) return onExit();
-                            localStorage.removeItem('chatUser');
+                        <button className="icon-btn" onClick={async () => {
+                            await logOut();
                             navigate('/login');
                         }} title={t('logout')}>
                             <LogOut size={20} />
