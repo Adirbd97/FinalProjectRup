@@ -32,9 +32,6 @@ public class PythonAiProvider : IAiProvider
         var requestBody = new
         {
             message = prompt,
-            // gpt-4o-mini follows the structured advisor prompt far better than gpt-3.5-turbo
-            // and has much stronger multi-turn memory in Hebrew/Arabic, at low cost.
-            model = "gpt-4o-mini",
             context = context ?? new List<string>(),
             history = (history ?? new List<ChatTurn>())
                 .Select(t => new { role = t.Role, content = t.Content })
@@ -58,7 +55,7 @@ public class PythonAiProvider : IAiProvider
         }
         catch (HttpRequestException ex)
         {
-            throw new Exception($"Failed to connect to Python AI Service at {_pythonServiceUrl}. Make sure 'python app.py' is running.", ex);
+            throw new HttpRequestException("The model service is unavailable.", ex);
         }
     }
 
