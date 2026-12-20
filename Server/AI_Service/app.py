@@ -17,14 +17,15 @@ except ImportError:
     _sentence_transformers_available = False
     logger.warning("sentence-transformers not installed — /embed will return 503. RAG falls back to keyword search.")
 
-api_key = os.getenv("OPENAI_API_KEY")
+api_key = os.getenv("AI_API_KEY") or os.getenv("OPENAI_API_KEY")
 if not api_key:
-    raise RuntimeError("OPENAI_API_KEY environment variable is not set")
+    raise RuntimeError("Configure AI_API_KEY for the selected model service")
 
 app = Flask(__name__)
 CORS(app)
 
-client = OpenAI(api_key=api_key)
+client = OpenAI(api_key=api_key, base_url=os.getenv("AI_BASE_URL") or None, timeout=85.0, max_retries=0)
+CHAT_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini")
 
 # Model is loaded lazily on first /embed request to avoid blocking gunicorn startup
 _embed_model = None
@@ -140,7 +141,7 @@ GENERAL RULES
 - When unsure of a fact, say so and point to admissions (1-800-800-830 / meda@ruppin.ac.il) rather than guessing.
 """
         system_prompt = data.get('system_prompt', default_system_prompt)
-        model = data.get('model', "gpt-4o-mini")
+        model = CHAT_MODEL
 
         # Optional explicit language requirement (sent as a structured field by the client).
         language = data.get('language')
@@ -176,15 +177,17 @@ GENERAL RULES
             model=model,
             messages=messages,
             temperature=0.2,   # low temperature -> same candidate data yields the same verdict
-            max_tokens=800
+            max_tokens=1400
         )
 
         reply = response.choices[0].message.content
+        if not reply or not reply.strip():
+            return jsonify({"error": "Model returned an empty reply"}), 503
         return jsonify({"reply": reply})
 
     except Exception as e:
         logger.error("Chat error: %s", e)
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Model service unavailable"}), 503
 
 @app.route('/distill', methods=['POST'])
 def distill():
@@ -217,7 +220,7 @@ Respond ONLY with JSON of the form: {"fact": "...", "category": "...", "confiden
         user_content = f"Question:\n{question}\n\nAnswer:\n{answer}"
 
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=CHAT_MODEL,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content}
@@ -242,7 +245,7 @@ Respond ONLY with JSON of the form: {"fact": "...", "category": "...", "confiden
 
     except Exception as e:
         logger.error("Distill error: %s", e)
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Model service unavailable"}), 503
 
 @app.route('/embed', methods=['POST'])
 def embed():
