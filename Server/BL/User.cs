@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using Microsoft.AspNetCore.Identity;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -122,7 +123,9 @@ public class UserService : IUserService
         if (user is null || !user.IsActive || !VerifyPassword(password, user.PasswordHash)) return null;
 
         var now = DateTime.UtcNow;
-        _users.UpdateOne(u => u.UserId == user.UserId, Builders<User>.Update.Set(u => u.LastLoginAt, now));
+        var update = Builders<User>.Update.Set(u => u.LastLoginAt, now);
+        if (user.PasswordHash.Length == 64) update = update.Set(u => u.PasswordHash, HashPassword(password));
+        _users.UpdateOne(u => u.UserId == user.UserId && u.PasswordHash == user.PasswordHash, update);
         user.LastLoginAt = now;
         return user;
     }
@@ -185,11 +188,20 @@ public class UserService : IUserService
         return result.ModifiedCount > 0;
     }
 
-    public void PromoteUserToAdmin(string email)
+    public void EnsureBootstrapAdmin(string? email, string? password)
     {
-        var user = FindByEmail(email);
-        if (user != null && !user.IsAdmin)
-            ToggleAdmin(user.UserId, true);
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password) || password.Length < 16)
+            throw new InvalidOperationException("Configure an administrator email and a password of at least 16 characters.");
+        const string ownerId = "portfolio-owner";
+        var normalized = NormalizeEmail(email);
+        var owner = FindById(ownerId);
+        if (owner != null) return;
+        // A previously registered account must never inherit the owner's privileges.
+        _users.UpdateOne(u => u.UserId == ownerId, Builders<User>.Update
+            .SetOnInsert(u => u.Email, normalized).SetOnInsert(u => u.Name, "Adir")
+            .SetOnInsert(u => u.PasswordHash, HashPassword(password)).SetOnInsert(u => u.IsAdmin, true)
+            .SetOnInsert(u => u.IsActive, true).SetOnInsert(u => u.CreatedAt, DateTime.UtcNow),
+            new UpdateOptions { IsUpsert = true });
     }
 
     private static string NormalizeEmail(string email)
@@ -204,12 +216,15 @@ public class UserService : IUserService
         }
     }
 
+    private static readonly PasswordHasher<string> Hasher = new();
+
     private static string HashPassword(string password)
     {
-        using var sha = SHA256.Create();
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(password)));
+        return Hasher.HashPassword(string.Empty, password);
     }
 
     private static bool VerifyPassword(string password, string storedHash) =>
-        HashPassword(password) == storedHash;
+        storedHash.Length == 64 && storedHash.All(Uri.IsHexDigit)
+            ? CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(password)), Convert.FromHexString(storedHash))
+            : Hasher.VerifyHashedPassword(string.Empty, storedHash, password) != PasswordVerificationResult.Failed;
 }

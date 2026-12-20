@@ -26,6 +26,9 @@ public class ChatSession
     [BsonElement("startedAt")]
     public DateTime StartedAt { get; set; } = DateTime.UtcNow;
 
+    [BsonElement("turns")]
+    public List<ChatTurn> Turns { get; set; } = new();
+
     [BsonElement("endedAt")]
     public DateTime? EndedAt { get; set; }
 }
@@ -64,6 +67,7 @@ public interface IChatService
 {
     Task<string> GenerateReplyAsync(string? message, string? userId, List<ChatTurn>? history = null, string? language = null, string? persona = null);
     Task EndSessionAsync(string userId);
+    Task<List<ChatTurn>> CurrentAsync(string userId);
 }
 
 public class ChatService : IChatService
@@ -108,16 +112,17 @@ public class ChatService : IChatService
             // injected un-vetted advice and hurt accuracy. Knowledge now grows only
             // through the vetted learning loop (LearningService), and those learned
             // facts live in the same `ruppinKnowledge` cache retrieved below.
-            var queryEmbedding = await GetEmbeddingAsync(query);
+
 
             // Facts come from in-memory cache — no DB round-trip
             var allFacts = await _knowledgeCache.GetFactsAsync();
             var factsWithEmbeddings = allFacts.Where(f => f.Embedding != null).ToList();
 
             List<string> bestFactMatches;
-            if (factsWithEmbeddings.Count > 0)
+            var queryEmbedding = factsWithEmbeddings.Count == 0 ? Array.Empty<float>() : await GetEmbeddingAsync(query);
+            if (queryEmbedding.Length > 0 && factsWithEmbeddings.Any(f => f.Embedding!.Length == queryEmbedding.Length))
             {
-                bestFactMatches = factsWithEmbeddings
+                bestFactMatches = factsWithEmbeddings.Where(f => f.Embedding!.Length == queryEmbedding.Length)
                     .Select(f => new { f.FactText, Score = CosineSimilarity(queryEmbedding, f.Embedding!) })
                     .Where(x => x.Score > 0.3f)
                     .OrderByDescending(x => x.Score)
@@ -152,7 +157,7 @@ public class ChatService : IChatService
             $"{_pythonServiceUrl}/embed",
             new { texts = new[] { text } });
 
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode) return Array.Empty<float>();
 
         var result = await response.Content.ReadFromJsonAsync<EmbedResponse>();
         return result!.Embeddings[0];
@@ -175,27 +180,21 @@ public class ChatService : IChatService
 
     private async Task LogChatInteraction(string userId, string userMessage, string botReply)
     {
-        var activeSession = await _sessions
-            .Find(s => s.UserId == userId && s.EndedAt == null)
-            .SortByDescending(s => s.StartedAt)
-            .FirstOrDefaultAsync();
+        var filter = Builders<ChatSession>.Filter.Where(s => s.UserId == userId && s.EndedAt == null);
+        var update = Builders<ChatSession>.Update
+            .SetOnInsert(s => s.UserId, userId)
+            .SetOnInsert(s => s.StartedAt, DateTime.UtcNow)
+            .SetOnInsert(s => s.InitialQuestion, userMessage)
+            .Set(s => s.FinalResult, botReply)
+            .PushEach(s => s.Turns, new[] { new ChatTurn("user", userMessage), new ChatTurn("assistant", botReply) }, slice: -100);
+        await _sessions.UpdateOneAsync(filter, update, new UpdateOptions { IsUpsert = true });
+    }
 
-        if (activeSession != null)
-        {
-            await _sessions.UpdateOneAsync(
-                s => s.Id == activeSession.Id,
-                Builders<ChatSession>.Update.Set(s => s.FinalResult, botReply));
-        }
-        else
-        {
-            await _sessions.InsertOneAsync(new ChatSession
-            {
-                UserId = userId,
-                InitialQuestion = userMessage,
-                FinalResult = botReply,
-                StartedAt = DateTime.UtcNow
-            });
-        }
+    public async Task<List<ChatTurn>> CurrentAsync(string userId)
+    {
+        var session = await _sessions.Find(s => s.UserId == userId && s.EndedAt == null)
+            .SortByDescending(s => s.StartedAt).FirstOrDefaultAsync();
+        return session?.Turns ?? new List<ChatTurn>();
     }
 
     public async Task EndSessionAsync(string userId)

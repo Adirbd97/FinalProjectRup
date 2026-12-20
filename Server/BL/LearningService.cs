@@ -91,8 +91,7 @@ public interface ILearningService
 public class LearningService : ILearningService
 {
     // Hybrid gate thresholds.
-    private const double AutoApproveConfidence = 0.90; // >= → add to KB immediately
-    private const double MinQueueConfidence = 0.60;    // [min, auto) → admin queue; below → discard
+    private const double MinQueueConfidence = 0.60;    // Queue for review at or above this threshold.
     private const float DuplicateSimilarity = 0.90f;   // cosine vs an existing fact → skip as duplicate
 
     private readonly IMongoCollection<KnowledgeFact> _knowledge;
@@ -152,8 +151,6 @@ public class LearningService : ILearningService
             if (embedding != null && await IsDuplicateAsync(embedding))
                 return;
 
-            var autoApprove = distilled.Confidence >= AutoApproveConfidence;
-
             var candidate = new LearningCandidate
             {
                 UserId = userId,
@@ -163,12 +160,10 @@ public class LearningService : ILearningService
                 Category = string.IsNullOrWhiteSpace(distilled.Category) ? "General" : distilled.Category.Trim(),
                 Embedding = embedding,
                 Confidence = distilled.Confidence,
-                Status = autoApprove ? "auto_approved" : "pending"
+                Status = "pending"
             };
             await _candidates.InsertOneAsync(candidate);
 
-            if (autoApprove)
-                await AddFactToKnowledgeAsync(candidate.Fact, candidate.Category, candidate.Embedding, candidate.Id);
         }
         catch (Exception ex)
         {
