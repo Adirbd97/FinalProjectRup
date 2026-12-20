@@ -73,10 +73,40 @@ internal static class AdvisorLookup
         // Let retrieval and the model reconcile multiple (including administrator-approved) records.
         if (matches.Count != 1) return null;
         var fact = matches[0];
-        bool arabic = language?.Contains("Arabic", StringComparison.OrdinalIgnoreCase) == true ||
-            language?.Contains("العربية") == true || Regex.IsMatch(question, @"[\u0621-\u064a]");
+        return Text(fact, IsArabic(question, language));
+    }
+
+    private static bool IsArabic(string question, string? language) =>
+        language?.Contains("Arabic", StringComparison.OrdinalIgnoreCase) == true ||
+        language?.Contains("العربية") == true || Regex.IsMatch(question, @"[ء-ي]");
+
+    private static string? Text(KnowledgeFact fact, bool arabic)
+    {
         if (!arabic) return fact.FactText;
-        return Translations.Value.TryGetValue(category, out var row) && row.Hebrew == fact.FactText
-            ? row.Arabic : null;
+        return Translations.Value.TryGetValue(fact.Category, out var row) && row.Hebrew == fact.FactText
+            ? row.Arabic : Regex.IsMatch(fact.FactText, @"[ء-ي]") ? fact.FactText : null;
+    }
+
+    private static readonly HashSet<string> StopWords = new(
+        "אני את אתה אתם היא איזה איזה אילו אפשר אשמח עבור רופין מה מהם האם למה כמה רוצה צריך לימודים ללמוד שלי לי של על את יש איך לגבי ומה הוא קודם תוכל نفسك هي هو ما هل كم من عن اريد أريد كيف علي لدي روبين".Split(' '));
+
+    private static HashSet<string> Words(string value) =>
+        Regex.Matches(Regex.Replace(value.Normalize(NormalizationForm.FormD), @"\p{M}", ""), @"[\p{L}\p{N}]{2,}")
+             .Select(m => m.Value.ToLowerInvariant()).Where(w => !StopWords.Contains(w))
+             .Select(w => Regex.Replace(w, @"^(?:وال|بال|ال)(?=[ء-ي]{3})|^[ובלמ]?ה(?=[א-ת]{3})|^[ובל](?=[א-ת]{4})", ""))
+             .ToHashSet();
+
+    public static List<string> Candidates(string question, string? language, List<KnowledgeFact> facts)
+    {
+        var query = Words(question);
+        bool arabic = IsArabic(question, language);
+        var catalog = facts.Select(f => (f.Category, Answer: Text(f, arabic)))
+                           .Where(row => !string.IsNullOrWhiteSpace(row.Answer))
+                           .Select(row => (row.Category, row.Answer, Terms: Words(row.Answer!))).ToList();
+        var frequency = catalog.SelectMany(r => r.Terms).GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count());
+        return catalog.Select(r => (r.Category, r.Answer, Score: r.Terms.Intersect(query)
+                             .Sum(term => Math.Log(1.0 + catalog.Count / (double)frequency[term]))))
+                      .Where(r => r.Score > 1.8).OrderByDescending(r => r.Score)
+                      .Take(6).Select(r => r.Category + " | " + r.Answer).ToList();
     }
 }

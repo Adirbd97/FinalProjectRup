@@ -97,7 +97,9 @@ public class ChatService : IChatService
         var reply = AdvisorLookup.Answer(question, language, history, facts);
         if (reply == null)
         {
-            var context = await RetrieveContextAsync(question);
+            var context = Environment.GetEnvironmentVariable("AI_MODEL") == "ruppin"
+                ? AdvisorLookup.Candidates(question, language, facts)
+                : await RetrieveContextAsync(question);
             reply = await _aiProvider.GenerateChatReplyAsync(question, context, history, language, persona);
         }
         await LogChatInteraction(userId, message.Trim(), reply);
