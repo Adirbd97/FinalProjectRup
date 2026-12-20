@@ -18,13 +18,12 @@ except ImportError:
     logger.warning("sentence-transformers not installed — /embed will return 503. RAG falls back to keyword search.")
 
 api_key = os.getenv("AI_API_KEY") or os.getenv("OPENAI_API_KEY")
-if not api_key:
-    raise RuntimeError("Configure AI_API_KEY for the selected model service")
 
 app = Flask(__name__)
 CORS(app)
 
-client = OpenAI(api_key=api_key, base_url=os.getenv("AI_BASE_URL") or None, timeout=85.0, max_retries=0)
+client = (OpenAI(api_key=api_key, base_url=os.getenv("AI_BASE_URL") or None, timeout=85.0, max_retries=0)
+          if api_key else None)
 CHAT_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini")
 
 # Model is loaded lazily on first /embed request to avoid blocking gunicorn startup
@@ -43,6 +42,8 @@ def get_embed_model():
 @app.route('/chat', methods=['POST'])
 def chat():
     try:
+        if client is None:
+            return jsonify({"error": "Model provider is not configured"}), 503
         data = request.json
         if not data or 'message' not in data:
             return jsonify({"error": "Message is required"}), 400
@@ -198,6 +199,8 @@ def distill():
     queued for admin review, or discarded.
     """
     try:
+        if client is None:
+            return jsonify({"error": "Model provider is not configured"}), 503
         data = request.json or {}
         question = (data.get('question') or '').strip()
         answer = (data.get('answer') or '').strip()
