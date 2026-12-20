@@ -6,6 +6,24 @@
 
 > Originally developed in [nevoiflah/FinalProjectRina](https://github.com/nevoiflah/FinalProjectRina). This repository keeps the full commit history of the team.
 
+## Interactive portfolio demo
+
+[Open the project demo](https://adirbd97.github.io/FinalProjectRup/)
+
+The portfolio build opens directly in the Hebrew or Arabic advisor. Its default mode retrieves answers from the original project's 2026 knowledge snapshot. A visitor can rate a response, review it in the admin dashboard, approve it, and ask the same question again to retrieve the approved answer. Demo conversations and review decisions belong to the current browser tab. The core demo works offline and does not call a paid API.
+
+Visitors with a compatible WebGPU device can optionally download Qwen2.5 1.5B (about 0.9 GB) to generate answers from retrieved context on their own device. Voice dictation and read-aloud depend on browser support, microphone permission and installed voices. A browser may process dictation using its speech service.
+
+To run the self-contained demo locally:
+
+```sh
+cd Client
+npm ci
+npm run build:demo
+```
+
+Open `Client/dist-demo/index.html` in a browser. For the hosted version, choose **GitHub Actions** in this repository’s **Settings → Pages** and run **Publish portfolio demo**. The workflow deploys only the demo build. The original React, ASP.NET, Python and MongoDB application has its own setup below.
+
 ## Project Poster
 
 | Hebrew (עברית) | English |
