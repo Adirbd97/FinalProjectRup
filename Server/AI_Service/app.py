@@ -39,6 +39,63 @@ def get_embed_model():
         logger.info("Embedding model ready.")
     return _embed_model
 
+def guided_reply(data):
+    """Ground the small CPU model's selections in the live, approved MongoDB records."""
+    question = data["message"].strip()
+    ar = "العربية" in str(data.get("language", "")) or any("ء" <= c <= "ي" for c in question)
+    guidance = {
+        "interests": (
+            "איזו פעילות היית רוצה שתהיה חלק מהיום שלך בעבודה: לפתור בעיות בעזרת מחשב, לעבוד עם אנשים, או לחקור תופעות בטבע? אפשר גם לתת דוגמה למשהו שנהנית לעשות, ונבדוק אילו מסלולים ברופין קשורים אליו.",
+            "ما النشاط الذي تود أن يكون جزءاً من يوم عملك: حلّ مشكلات بالحاسوب، أم العمل مع الناس، أم البحث في الطبيعة؟ يمكنك أيضاً ذكر نشاط استمتعت به لنبحث عن مسار مناسب في روبين."),
+        "compare": (
+            "אילו שני מסלולים מעניינים אותך? אפשר להשוות ביניהם לפי תוכן הלימודים, ההתמחויות או תנאי הקבלה.",
+            "ما المساران اللذان تفكّر فيهما؟ يمكننا المقارنة بينهما من حيث مواد الدراسة أو التخصصات أو شروط القبول."),
+        "greeting": (
+            "שלום! באיזה נושא תרצה להתחיל: בחירת תחום לימודים, תנאי קבלה או עלויות?",
+            "أهلاً! بماذا تود أن تبدأ: اختيار تخصص، أم شروط القبول، أم تكاليف الدراسة؟"),
+        "missing": (
+            "אין לי במאגר הפרויקט מידע מספיק כדי לענות על זה במדויק. אפשר לציין את שם המסלול ואת הפרט שמעניין אותך, למשל תנאי קבלה, התמחות או שכר לימוד.",
+            "لا تتوفر في قاعدة معلومات المشروع تفاصيل كافية للإجابة بدقة. يمكنك ذكر اسم البرنامج وما تريد معرفته عنه، مثل شروط القبول أو التخصصات أو الرسوم."),
+    }
+    records = [r.partition(" | ") for r in (data.get("context") or []) if isinstance(r, str) and " | " in r]
+    choices = {f"fact{i}": text for i, (_, _, text) in enumerate(records)}
+    language_index = 1 if ar else 0
+    choices.update({key: pair[language_index] for key, pair in guidance.items()})
+    history = [t for t in (data.get("history") or []) if t.get("role") == "user"]
+    prior = history[-1]["content"][:300] if history else ""
+    candidates = "\n".join(f"fact{i} ({category}): {text[:500]}" for i, (category, _, text) in enumerate(records))
+    instructions = (
+        "Select the best response to the CURRENT visitor message. Use earlier context only for follow-up questions. "
+        "Choose factN only if it directly answers the visitor. For help deciding what to study or what to ask oneself, "
+        "choose interests. For a comparison without the names of the degrees choose compare. "
+        "For a greeting choose greeting. If no source answers the question choose missing."
+    )
+    schema = {"type": "object", "properties": {"choice": {"type": "string", "enum": list(choices)}},
+              "required": ["choice"], "additionalProperties": False}
+    try:
+        result = client.chat.completions.create(
+            model=CHAT_MODEL,
+            messages=[{"role": "system", "content": instructions},
+                      {"role": "user", "content": f"Sources:\n{candidates}\nPrevious: {prior}\nCurrent: {question}"}],
+            temperature=0, max_tokens=80,
+            response_format={"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}},
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}})
+        choice = json.loads(result.choices[0].message.content or "{}").get("choice")
+        if choice in choices:
+            logger.info("Grounded model response selected: %s", choice)
+            return choices[choice]
+    except Exception as exc:
+        logger.warning("Guided inference unavailable (%s)", type(exc).__name__)
+    # A sleeping inference server must not fabricate an answer or discard the visitor's question.
+    if records:
+        prefix = "מצאתי במאגר מידע שעשוי לעזור:" if not ar else "وجدت في قاعدة المعلومات ما قد يساعدك:"
+        return prefix + "\n" + records[0][2]
+    text = question.casefold()
+    if any(w in text for w in ("מתלבט", "לבחור", "בחירת", "اختيار", "أختار", "احتار")):
+        return guidance["interests"][language_index]
+    return guidance["missing"][language_index]
+
+
 @app.route('/chat', methods=['POST'])
 def chat():
     try:
@@ -49,6 +106,8 @@ def chat():
             return jsonify({"error": "Message is required"}), 400
 
         user_message = data['message']
+        if CHAT_MODEL == 'ruppin':
+            return jsonify({'reply': guided_reply(data)})
         # Default Advisor System Prompt
         default_system_prompt = """
 You are a helpful and encouraging Academic Advisor at Ruppin Academic Center.
@@ -143,13 +202,6 @@ GENERAL RULES
 """
         system_prompt = data.get('system_prompt', default_system_prompt)
         model = CHAT_MODEL
-        compact = model == "ruppin"
-        if compact:
-            system_prompt = ("You advise prospective students at Ruppin. Answer in the visitor's language "
-                             "in two short, natural sentences. Only use the provided facts for numbers or "
-                             "requirements. If a detail is missing, say so. When someone is choosing a "
-                             "degree, ask what subjects they enjoy. Never promise admission.")
-
         # Optional explicit language requirement (sent as a structured field by the client).
         language = data.get('language')
         if isinstance(language, str) and language.strip():
@@ -170,7 +222,7 @@ GENERAL RULES
 
         history = data.get('history')
         if isinstance(history, list):
-            for turn in history[-(4 if compact else 20):]:  # bound token usage to recent turns
+            for turn in history[-20:]:  # bound token usage to recent turns
                 if not isinstance(turn, dict):
                     continue
                 role = turn.get('role')
@@ -184,8 +236,7 @@ GENERAL RULES
             model=model,
             messages=messages,
             temperature=0.2,   # low temperature -> same candidate data yields the same verdict
-            max_tokens=150 if compact else 1400,
-            **({"extra_body": {"repeat_penalty": 1.15}} if compact else {})
+            max_tokens=1400
         )
 
         reply = response.choices[0].message.content
