@@ -1,12 +1,14 @@
 using FinalProjectRina.Server.BL;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
+using System.Security.Claims;
 using MongoDB.Driver;
 
 namespace FinalProjectRina.Server.Controllers;
 
 [ApiController]
 [Route("api/admin")]
+[Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
 public class AdminController : ControllerBase
 {
     private readonly IUserService _userService;
@@ -31,9 +33,8 @@ public class AdminController : ControllerBase
     }
 
     [HttpGet("users")]
-    public async Task<IActionResult> GetAllUsers([FromQuery] string userId)
+    public async Task<IActionResult> GetAllUsers()
     {
-        if (!IsAdmin(userId)) return Unauthorized();
 
         var users = await _users.Find(Builders<User>.Filter.Empty)
                                 .SortByDescending(u => u.CreatedAt)
@@ -52,9 +53,8 @@ public class AdminController : ControllerBase
     }
 
     [HttpGet("sessions")]
-    public async Task<IActionResult> GetAllSessions([FromQuery] string userId)
+    public async Task<IActionResult> GetAllSessions()
     {
-        if (!IsAdmin(userId)) return Unauthorized();
 
         var sessions = await _sessions.Find(Builders<ChatSession>.Filter.Empty)
                                       .SortByDescending(s => s.StartedAt)
@@ -75,25 +75,22 @@ public class AdminController : ControllerBase
     }
 
     [HttpPost("users/{id}/promote")]
-    public IActionResult PromoteUser(string id, [FromQuery] string adminId)
+    public IActionResult PromoteUser(string id)
     {
-        if (!IsAdmin(adminId)) return Unauthorized();
         _userService.ToggleAdmin(id, true);
         return Ok(new { message = "User promoted" });
     }
 
     [HttpPost("users/{id}/demote")]
-    public IActionResult DemoteUser(string id, [FromQuery] string adminId)
+    public IActionResult DemoteUser(string id)
     {
-        if (!IsAdmin(adminId)) return Unauthorized();
         _userService.ToggleAdmin(id, false);
         return Ok(new { message = "User demoted" });
     }
 
     [HttpDelete("users/{id}")]
-    public async Task<IActionResult> DeleteUser(string id, [FromQuery] string adminId)
+    public async Task<IActionResult> DeleteUser(string id)
     {
-        if (!IsAdmin(adminId)) return Unauthorized();
         try
         {
             await _sessions.DeleteManyAsync(s => s.UserId == id);
@@ -107,9 +104,8 @@ public class AdminController : ControllerBase
     }
 
     [HttpGet("stats")]
-    public async Task<IActionResult> GetStats([FromQuery] string userId)
+    public async Task<IActionResult> GetStats()
     {
-        if (!IsAdmin(userId)) return Unauthorized();
 
         var cutoff = DateTime.UtcNow.AddDays(-30);
         var sessions = await _sessions.Find(s => s.StartedAt > cutoff).ToListAsync();
@@ -145,9 +141,8 @@ public class AdminController : ControllerBase
     }
 
     [HttpPost("knowledge/reseed")]
-    public async Task<IActionResult> ReseedKnowledge([FromQuery] string adminId)
+    public async Task<IActionResult> ReseedKnowledge()
     {
-        if (!IsAdmin(adminId)) return Unauthorized();
         var pythonUrl = _configuration["PythonService:Url"] ?? "http://localhost:5001";
         await KnowledgeSeeder.SeedAsync(_database, pythonUrl, force: true);
         _knowledgeCache.Invalidate();
@@ -157,9 +152,8 @@ public class AdminController : ControllerBase
     // ---- Self-improving RAG: review the facts the system wants to learn ----
 
     [HttpGet("learning")]
-    public async Task<IActionResult> GetLearningQueue([FromQuery] string userId)
+    public async Task<IActionResult> GetLearningQueue()
     {
-        if (!IsAdmin(userId)) return Unauthorized();
 
         var pending = await _learningService.GetPendingCandidatesAsync();
         var result = pending.Select(c => new LearningCandidateDto(
@@ -175,27 +169,24 @@ public class AdminController : ControllerBase
     }
 
     [HttpPost("learning/{id}/approve")]
-    public async Task<IActionResult> ApproveLearning(string id, [FromQuery] string adminId, [FromBody] ApproveLearningRequest? body)
+    public async Task<IActionResult> ApproveLearning(string id, [FromBody] ApproveLearningRequest? body)
     {
-        if (!IsAdmin(adminId)) return Unauthorized();
-        var ok = await _learningService.ApproveCandidateAsync(id, body?.Fact, body?.Category, adminId);
+        var ok = await _learningService.ApproveCandidateAsync(id, body?.Fact, body?.Category, User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         if (!ok) return NotFound(new { error = "Candidate not found or already reviewed." });
         return Ok(new { message = "Fact added to the knowledge base." });
     }
 
     [HttpPost("learning/{id}/reject")]
-    public async Task<IActionResult> RejectLearning(string id, [FromQuery] string adminId)
+    public async Task<IActionResult> RejectLearning(string id)
     {
-        if (!IsAdmin(adminId)) return Unauthorized();
-        var ok = await _learningService.RejectCandidateAsync(id, adminId);
+        var ok = await _learningService.RejectCandidateAsync(id, User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         if (!ok) return NotFound(new { error = "Candidate not found or already reviewed." });
         return Ok(new { message = "Candidate rejected." });
     }
 
     [HttpGet("knowledge/learned")]
-    public async Task<IActionResult> GetLearnedFacts([FromQuery] string userId)
+    public async Task<IActionResult> GetLearnedFacts()
     {
-        if (!IsAdmin(userId)) return Unauthorized();
 
         var facts = await _knowledge.Find(f => f.Source == "learned")
                                     .SortByDescending(f => f.CreatedAt)
@@ -211,9 +202,8 @@ public class AdminController : ControllerBase
     }
 
     [HttpDelete("knowledge/{id}")]
-    public async Task<IActionResult> PruneLearnedFact(string id, [FromQuery] string adminId)
+    public async Task<IActionResult> PruneLearnedFact(string id)
     {
-        if (!IsAdmin(adminId)) return Unauthorized();
         if (!ObjectId.TryParse(id, out var objectId)) return BadRequest(new { error = "Invalid id." });
 
         // Only learned facts can be pruned here; seeded facts are managed via reseed.
@@ -222,13 +212,6 @@ public class AdminController : ControllerBase
 
         _knowledgeCache.Invalidate();
         return Ok(new { message = "Learned fact removed." });
-    }
-
-    private bool IsAdmin(string userId)
-    {
-        if (string.IsNullOrEmpty(userId)) return false;
-        var user = _userService.FindById(userId);
-        return user != null && user.IsAdmin;
     }
 
     private static int CountKeywords(string text, params string[] keywords)

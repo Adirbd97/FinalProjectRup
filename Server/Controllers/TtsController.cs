@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace FinalProjectRina.Server.Controllers;
 
 [ApiController]
+[Microsoft.AspNetCore.Authorization.Authorize]
 [Route("api/tts")]
 public class TtsController : ControllerBase
 {

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace FinalProjectRina.Server.Controllers;
 
 [ApiController]
+[Microsoft.AspNetCore.Authorization.Authorize]
 [Route("api/stt")]
 public class SttController : ControllerBase
 {

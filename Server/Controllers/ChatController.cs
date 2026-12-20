@@ -1,22 +1,26 @@
 using FinalProjectRina.Server.BL;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace FinalProjectRina.Server.Controllers;
 
 [ApiController]
 [Route("api/chat")]
+[Microsoft.AspNetCore.Authorization.Authorize]
 public class ChatController : ControllerBase
 {
     private readonly IChatService _chatService;
-    private readonly IUserService _userService;
+    private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private readonly ILearningService _learningService;
 
-    public ChatController(IChatService chatService, IUserService userService, ILearningService learningService)
+    public ChatController(IChatService chatService, ILearningService learningService)
     {
         _chatService = chatService;
-        _userService = userService;
         _learningService = learningService;
     }
+
+    [HttpGet("current")]
+    public async Task<IActionResult> Current() => Ok(await _chatService.CurrentAsync(UserId));
 
     [HttpPost]
     public async Task<IActionResult> Post([FromBody] ChatRequest? request)
@@ -26,22 +30,20 @@ public class ChatController : ControllerBase
             return BadRequest(new { error = "Message is required" });
         }
 
-        var user = _userService.FindById(request.UserId);
-        if (user is null || !user.IsActive)
-        {
-            return Unauthorized(new { error = "You must be logged in to start a chat." });
-        }
+
+        if (request.Message.Length > 3000 || request.Language?.Length > 300 || request.Persona?.Length > 400)
+            return BadRequest(new { error = "Message is too long" });
 
         try
         {
-            var history = (request.History ?? new List<ChatTurnDto>())
-                .Where(t => !string.IsNullOrWhiteSpace(t.Role) && !string.IsNullOrWhiteSpace(t.Content))
-                .Select(t => new FinalProjectRina.Server.DAL.ChatTurn(t.Role!, t.Content!))
-                .ToList();
-
+            var history = (await _chatService.CurrentAsync(UserId)).TakeLast(12).ToList();
             var reply = await _chatService.GenerateReplyAsync(
-                request.Message, request.UserId, history, request.Language, request.Persona);
+                request.Message, UserId, history, request.Language, request.Persona);
             return Ok(new { reply });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(503, new { error = "Model service unavailable" });
         }
         catch (ArgumentException ex)
         {
@@ -49,14 +51,9 @@ public class ChatController : ControllerBase
         }
     }
     [HttpPost("end")]
-    public async Task<IActionResult> EndSession([FromBody] ChatRequest? request)
+    public async Task<IActionResult> EndSession()
     {
-        if (request is null || string.IsNullOrWhiteSpace(request.UserId))
-        {
-            return BadRequest(new { error = "UserId is required" });
-        }
-        
-        await _chatService.EndSessionAsync(request.UserId);
+        await _chatService.EndSessionAsync(UserId);
         return Ok(new { message = "Session ended" });
     }
 
@@ -64,22 +61,17 @@ public class ChatController : ControllerBase
     public async Task<IActionResult> Feedback([FromBody] FeedbackRequest? request)
     {
         if (request is null
-            || string.IsNullOrWhiteSpace(request.UserId)
             || string.IsNullOrWhiteSpace(request.Question)
             || string.IsNullOrWhiteSpace(request.Answer)
-            || string.IsNullOrWhiteSpace(request.Rating))
+            || request.Question.Length > 3000 || request.Answer.Length > 16000
+            || request.Rating is not ("up" or "down"))
         {
-            return BadRequest(new { error = "userId, question, answer and rating are required" });
+            return BadRequest(new { error = "Question, answer and valid rating are required" });
         }
 
-        var user = _userService.FindById(request.UserId);
-        if (user is null || !user.IsActive)
-        {
-            return Unauthorized(new { error = "You must be logged in to send feedback." });
-        }
 
         await _learningService.HandleFeedbackAsync(
-            request.UserId!, request.Question!.Trim(), request.Answer!.Trim(), request.Rating!);
+            UserId, request.Question!.Trim(), request.Answer!.Trim(), request.Rating!);
         return Ok(new { message = "Thanks for the feedback" });
     }
 }
