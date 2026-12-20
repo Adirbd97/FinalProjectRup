@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HashRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { Globe, LayoutDashboard, Mic, Send, Volume2, VolumeX, Plus, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Globe, Mic, Send, Volume2, VolumeX, Plus, ThumbsUp, ThumbsDown } from 'lucide-react';
 import AnimatedBackground from '../src/components/AnimatedBackground';
-import Admin from '../src/pages/Admin';
 import { LanguageProvider, useLanguage } from '../src/context/LanguageContext';
 import logo from '../assets/RuppinLogo.png';
 import { catalog, retrieve } from './search';
@@ -53,12 +52,10 @@ const copy = {
     code: 'كود المشروع', locale: 'עברית', input: 'ما سؤالك؟', adminTip: 'قيّم إجابة مفيدة ثم اعتمدها من لوحة الإدارة.',
   },
 };
-const guest = { userId: 'portfolio-guest', isAdmin: true };
 
 function Chat() {
   const { language, t, toggleLanguage } = useLanguage();
   const c = copy[language];
-  const nav = useNavigate();
   const [history, setHistory] = useState(() => [...review.turns()]);
   const [rated, setRated] = useState(() => ({ ...review.ratings() }));
   const [input, setInput] = useState('');
@@ -126,7 +123,7 @@ function Chat() {
   function rate(turn, value) {
     review.rate(turn, value, catalog.find(row => row.category === turn.category));
     setRated({ ...review.ratings() });
-    setNotice(value === 'up' && turn.category ? c.rated : c.thanks);
+    setNotice(c.thanks);
   }
   async function enableModel() {
     setNotice(''); setProgress(c.downloading);
@@ -143,7 +140,6 @@ function Chat() {
         <div className="demo-brand"><img src={logo} width="46" height="46" alt="" />
           <div><div className="demo-eyebrow">{c.portfolio}</div><h1>{c.title}</h1></div></div>
         <div className="demo-nav">
-          <button disabled={busy || !!progress} onClick={() => nav('/admin')}><LayoutDashboard size={16}/>{c.review}</button>
           <button disabled={busy || !!progress} onClick={() => { speech.current?.abort(); window.speechSynthesis?.cancel(); setNotice(''); toggleLanguage(); }}><Globe size={16}/>{c.locale}</button>
         </div>
       </header>
@@ -185,8 +181,7 @@ function Chat() {
   </main>;
 }
 function Views() {
-  const navigate = useNavigate();
-  return <Routes><Route path="/chat" element={<Chat/>}/><Route path="/admin" element={<Admin guest={guest} onExit={() => navigate('/chat')}/>}/>
+  return <Routes><Route path="/chat" element={<Chat/>}/>
     <Route path="*" element={<Navigate replace to="/chat"/>}/></Routes>;
 }
 createRoot(document.getElementById('root')).render(<LanguageProvider><AnimatedBackground/><HashRouter><Views/></HashRouter></LanguageProvider>);
