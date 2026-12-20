@@ -8,7 +8,7 @@
 
 ## [Open the live advisor](https://finalprojectrup-production.up.railway.app/)
 
-Choose Hebrew or Arabic, register a student account, and sign in. Try asking **מה שכר הלימוד לתואר ראשון?** or **ما هي شروط القبول لعلوم الحاسوب؟**. Refresh the chat to restore your saved conversation. The knowledge base contains the team's 2026 academic snapshot.
+Choose Hebrew or Arabic, register a student account, and sign in. Try asking **מה שכר הלימוד לתואר ראשון?** or **ما هي شروط القبول لعلوم الحاسوب؟**. Refresh the chat to restore your saved conversation.
 
 ## How the live application runs
 
