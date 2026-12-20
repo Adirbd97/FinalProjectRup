@@ -1,11 +1,9 @@
 import axios from 'axios';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5102' : '')).replace(/\/$/, '');
-
-if (!API_BASE) {
-  throw new Error('VITE_API_BASE_URL is required for production builds.');
-}
-
+const API_BASE = '';
+export const currentUser = async () => (await api.get('/api/user/me')).data;
+export const logOut = async () => api.post('/api/user/logout');
+export const currentConversation = async () => (await api.get('/api/chat/current')).data;
 const api = axios.create({
   baseURL: API_BASE,
   headers: {
@@ -28,8 +26,8 @@ export const sendChatMessage = async (message, userId, history = [], language, p
   return response.data;
 };
 
-export const fetchAdminStats = async (userId) => {
-  const response = await api.get(`/api/admin/sessions?userId=${userId}`);
+export const fetchAdminStats = async () => {
+  const response = await api.get(`/api/admin/sessions`);
   return response.data;
 };
 
@@ -66,27 +64,27 @@ export const submitFeedback = async (userId, question, answer, rating) => {
 };
 
 // --- Admin: self-improving RAG review ---
-export const fetchLearningQueue = async (adminId) => {
-  const response = await api.get(`/api/admin/learning?userId=${adminId}`);
+export const fetchLearningQueue = async () => {
+  const response = await api.get(`/api/admin/learning`);
   return response.data;
 };
 
-export const approveLearningCandidate = async (adminId, id, fact, category) => {
-  const response = await api.post(`/api/admin/learning/${id}/approve?adminId=${adminId}`, { fact, category });
+export const approveLearningCandidate = async (id, fact, category) => {
+  const response = await api.post(`/api/admin/learning/${id}/approve`, { fact, category });
   return response.data;
 };
 
-export const rejectLearningCandidate = async (adminId, id) => {
-  const response = await api.post(`/api/admin/learning/${id}/reject?adminId=${adminId}`);
+export const rejectLearningCandidate = async (id) => {
+  const response = await api.post(`/api/admin/learning/${id}/reject`);
   return response.data;
 };
 
-export const fetchLearnedFacts = async (adminId) => {
-  const response = await api.get(`/api/admin/knowledge/learned?userId=${adminId}`);
+export const fetchLearnedFacts = async () => {
+  const response = await api.get(`/api/admin/knowledge/learned`);
   return response.data;
 };
 
-export const pruneLearnedFact = async (adminId, id) => {
-  const response = await api.delete(`/api/admin/knowledge/${id}?adminId=${adminId}`);
+export const pruneLearnedFact = async (id) => {
+  const response = await api.delete(`/api/admin/knowledge/${id}`);
   return response.data;
 };

@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { currentUser } from './api';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -7,15 +9,18 @@ import Landing from './pages/Landing';
 import { LanguageProvider } from './context/LanguageContext';
 import AnimatedBackground from './components/AnimatedBackground';
 
-const PrivateRoute = ({ children, adminOnly }) => {
-  const userStr = localStorage.getItem('chatUser');
-  if (!userStr) return <Navigate to="/login" />;
-
-  const user = JSON.parse(userStr);
-  if (adminOnly && !user.isAdmin && !user.IsAdmin) {
-    return <Navigate to="/" />;
-  }
-  return children;
+const PrivateRoute = ({ component: Page, adminOnly = false }) => {
+  const [profile, setProfile] = useState(undefined);
+  useEffect(() => {
+    let active = true;
+    currentUser().then(user => { if (active) setProfile(user); })
+      .catch(() => { if (active) setProfile(null); });
+    return () => { active = false; };
+  }, []);
+  if (profile === undefined) return null;
+  if (!profile) return <Navigate to="/login" replace />;
+  if (adminOnly && !profile.isAdmin) return <Navigate to="/chat" replace />;
+  return <Page user={profile} />;
 };
 
 function App() {
@@ -30,17 +35,13 @@ function App() {
           <Route
             path="/chat"
             element={
-              <PrivateRoute>
-                <Chat />
-              </PrivateRoute>
+              <PrivateRoute component={Chat} />
             }
           />
           <Route
             path="/admin"
             element={
-              <PrivateRoute adminOnly={true}>
-                <Admin />
-              </PrivateRoute>
+              <PrivateRoute adminOnly component={Admin} />
             }
           />
         </Routes>
