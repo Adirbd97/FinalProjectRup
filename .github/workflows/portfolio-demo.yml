@@ -1,0 +1,47 @@
+name: Publish portfolio demo
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Client/**'
+      - 'Server/BL/KnowledgeSeeder.cs'
+      - '.github/workflows/portfolio-demo.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Adirbd97/FinalProjectRup'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: Client
+      - run: npm run build:demo
+        working-directory: Client
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: Client/dist-demo
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
