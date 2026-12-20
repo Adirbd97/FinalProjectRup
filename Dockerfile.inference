@@ -1,0 +1,14 @@
+# CPU inference for a private service. The public web service owns chat and authentication.
+FROM curlimages/curl:8.12.1 AS weights
+WORKDIR /tmp
+RUN curl --fail --location --retry 3 -o advisor.gguf \
+      https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-UD-IQ3_XXS.gguf \
+    && echo "3dc1f2217751ca270d41f6fc3084160c386465fe09bf4596576dccd7a4565b8a  advisor.gguf" | sha256sum -c - \
+    && curl --fail --location --retry 3 -o MODEL-LICENSE \
+      https://huggingface.co/Qwen/Qwen3.5-0.8B/raw/2fc06364715b967f1860aea9cf38778875588b17/LICENSE
+
+FROM ghcr.io/ggml-org/llama.cpp:server@sha256:ab99642c0973d2fd4ba23b8ebfd3431b68f3008fcb2ba0273ef26958828b7131
+COPY --from=weights /tmp/advisor.gguf /models/ruppin.gguf
+COPY --from=weights /tmp/MODEL-LICENSE /models/LICENSE
+EXPOSE 8080
+CMD ["--model", "/models/ruppin.gguf", "--alias", "ruppin", "--host", "::", "--port", "8080", "--ctx-size", "4096", "--parallel", "1", "--threads", "2", "--batch-size", "128", "--ubatch-size", "32", "--reasoning", "off", "--no-warmup"]
