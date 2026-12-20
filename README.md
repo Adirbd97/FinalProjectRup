@@ -6,23 +6,15 @@
 
 > Originally developed in [nevoiflah/FinalProjectRina](https://github.com/nevoiflah/FinalProjectRina). This repository keeps the full commit history of the team.
 
-## Interactive portfolio demo
+## Run the full application
 
-[Open the project demo](https://adirbd97.github.io/FinalProjectRup/)
+The React site, ASP.NET Core API and Python model service run together in the root Dockerfile. MongoDB stores accounts, conversations, knowledge and feedback. A signed-in student can ask a question and reload the chat to see their saved conversation. Only administrators can open the dashboard and read student sessions.
 
-The portfolio build opens directly in the Hebrew or Arabic advisor. Its default mode retrieves answers from the original project's 2026 knowledge snapshot. A visitor can rate a response, review it in the admin dashboard, approve it, and ask the same question again to retrieve the approved answer. Demo conversations and review decisions belong to the current browser tab. The core demo works offline and does not call a paid API.
+The Render Blueprint in `render.yaml` selects a **Free** web service. Use an Atlas **Free (M0)** database in your own account. Create a database user limited to `readWrite` on `RuppinAdvisor` and allow the web service's outbound IP ranges in Atlas. Supply the MongoDB URI, administrator email, and a Groq API key from an organization on its Free plan in the host's secret settings. Keep the model service on its Free plan. The host generates the initial admin password, which the account owner can view in its private environment settings. New signups receive student access. The database outlives web-service restarts. Cold starts and model rate limits apply on free plans.
 
-Visitors with a compatible WebGPU device can optionally download Qwen2.5 1.5B (about 0.9 GB) to generate answers from retrieved context on their own device. Voice dictation and read-aloud depend on browser support, microphone permission and installed voices. A browser may process dictation using its speech service.
+For a local Docker build, run `docker build -t ruppin-advisor .`, then `docker run --rm --env-file advisor.env -p 127.0.0.1:10000:10000 ruppin-advisor`. In your private env file set `ConnectionStrings__MongoDB`, `MongoDB__DatabaseName`, `BootstrapAdmin__Email`, `BootstrapAdmin__Password` (16+ characters), `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`. The MongoDB and OpenAI-compatible inference endpoints must be reachable from the container. A local inference server can be used without a paid API. For plain HTTP on localhost, set `ASPNETCORE_ENVIRONMENT=Development`. Open `http://localhost:10000`. Text chat works independently of browser speech support. The academic information is the project’s 2026 snapshot.
 
-To run the self-contained demo locally:
-
-```sh
-cd Client
-npm ci
-npm run build:demo
-```
-
-Open `Client/dist-demo/index.html` in a browser. For the hosted version, choose **GitHub Actions** in this repository’s **Settings → Pages** and run **Publish portfolio demo**. The workflow deploys only the demo build. The original React, ASP.NET, Python and MongoDB application has its own setup below.
+The [GitHub Pages preview](https://adirbd97.github.io/FinalProjectRup/) runs in a single browser tab, with local knowledge search and optional on-device inference.
 
 ## Project Poster
 
@@ -116,213 +108,23 @@ The system employs a Client-Server architecture with clear component separation:
 
 ---
 
-## 3. Technical Installation & Setup
+## Development servers
 
-### Prerequisites
-- .NET 8.0 SDK
-- Python 3.8 or higher
-- Node.js 18 or higher
-- MongoDB Atlas database
-- OpenAI API Key
+Use the same environment values as the Docker setup. For local development, configure `PythonService__Url=http://localhost:5001` and `ASPNETCORE_ENVIRONMENT=Development`.
 
-### Required Configuration
-Do not commit real secrets. `Server/appsettings.json` is ignored by git and should be used only for local development.
+1. In `Server/AI_Service`, install `requirements.txt` in a Python virtual environment, then run `gunicorn --bind 127.0.0.1:5001 app:app`.
+2. In `Server`, run `dotnet run --urls http://localhost:5102` with the .NET 8 SDK.
+3. In `Client`, run `npm ci` and `npm run dev`. Vite forwards API calls to the local .NET server.
 
-The .NET API expects:
-```txt
-ConnectionStrings__MongoDB
-MongoDB__DatabaseName
-OpenAI__ApiKey
-PythonService__Url
-```
+## API
 
-The Python AI service expects:
-```txt
-OPENAI_API_KEY
-```
-
-The Vite client expects this value at build time:
-```txt
-VITE_API_BASE_URL
-```
-
-### Service Startup
-**Terminal 1: Python AI Service**
-```bash
-cd Server/AI_Service
-pip install -r requirements.txt
-python app.py
-```
-
-**Terminal 2: C# Backend**
-```bash
-cd Server
-dotnet run
-```
-
-**Terminal 3: React Client**
-```bash
-cd Client
-npm install
-VITE_API_BASE_URL=http://localhost:5102 npm run dev
-```
-
-For admin features, log in with the configured admin user.
-
-### Health Checks
-```bash
-curl http://localhost:5102/health
-curl http://localhost:5001/health
-```
-
----
-
-## 4. Azure Deployment
-
-Recommended Azure layout:
-- **Azure Static Web Apps** for `Client`
-- **Azure App Service** for the .NET API in `Server`
-- **Azure App Service Linux** for the Python service in `Server/AI_Service`
-- **MongoDB Atlas** for data storage
-
-### Create Resources
-```bash
-SUFFIX="$(date +%m%d%H%M)"
-RG="rina-final-project-rg"
-APP_LOCATION="eastus"
-SWA_LOCATION="eastus2"
-
-PLAN="rina-plan-$SUFFIX"
-API_APP="rina-api-$SUFFIX"
-AI_APP="rina-ai-$SUFFIX"
-STATIC_APP="rina-client-$SUFFIX"
-
-az group create --name "$RG" --location "$APP_LOCATION"
-
-az appservice plan create \
-  --name "$PLAN" \
-  --resource-group "$RG" \
-  --location "$APP_LOCATION" \
-  --sku B1 \
-  --is-linux
-```
-
-### Deploy Python AI Service
-```bash
-az webapp create \
-  --resource-group "$RG" \
-  --plan "$PLAN" \
-  --name "$AI_APP" \
-  --runtime "PYTHON:3.11"
-
-az webapp config appsettings set \
-  --resource-group "$RG" \
-  --name "$AI_APP" \
-  --settings OPENAI_API_KEY="$OPENAI_API_KEY" SCM_DO_BUILD_DURING_DEPLOYMENT=true
-
-az webapp config set \
-  --resource-group "$RG" \
-  --name "$AI_APP" \
-  --startup-file "gunicorn --bind=0.0.0.0:\$PORT app:app"
-
-cd Server/AI_Service
-zip -r ai-service.zip . -x "*.DS_Store" "__pycache__/*" "*.pyc"
-az webapp deploy --resource-group "$RG" --name "$AI_APP" --src-path ai-service.zip --type zip
-cd ../..
-```
-
-### Deploy .NET API
-```bash
-az webapp create \
-  --resource-group "$RG" \
-  --plan "$PLAN" \
-  --name "$API_APP" \
-  --runtime "DOTNETCORE:8.0"
-
-az webapp config appsettings set \
-  --resource-group "$RG" \
-  --name "$API_APP" \
-  --settings \
-    ConnectionStrings__MongoDB="$MONGODB_CONNECTION_STRING" \
-    MongoDB__DatabaseName="FinalProjectRina" \
-    OpenAI__ApiKey="$OPENAI_API_KEY" \
-    PythonService__Url="https://$AI_APP.azurewebsites.net" \
-    ASPNETCORE_ENVIRONMENT="Production"
-
-cd Server
-dotnet publish -c Release -o publish
-cd publish
-zip -r ../server.zip . -x "*.DS_Store"
-cd ..
-az webapp deploy --resource-group "$RG" --name "$API_APP" --src-path server.zip --type zip
-cd ..
-```
-
-### Deploy React Client
-`VITE_API_BASE_URL` must be provided during `npm run build`; setting it afterward in Azure Static Web Apps does not update the already-built JavaScript.
-
-```bash
-az staticwebapp create \
-  --name "$STATIC_APP" \
-  --resource-group "$RG" \
-  --location "$SWA_LOCATION" \
-  --sku Free
-
-cd Client
-npm install
-VITE_API_BASE_URL="https://$API_APP.azurewebsites.net" npm run build
-npm install -g @azure/static-web-apps-cli
-
-SWA_TOKEN=$(az staticwebapp secrets list \
-  --name "$STATIC_APP" \
-  --resource-group "$RG" \
-  --query "properties.apiKey" \
-  --output tsv)
-
-swa deploy ./dist --deployment-token "$SWA_TOKEN" --env production
-cd ..
-```
-
-### Verify Production
-```bash
-FRONTEND_HOST=$(az staticwebapp show --name "$STATIC_APP" --resource-group "$RG" --query defaultHostname --output tsv)
-
-echo "Frontend: https://$FRONTEND_HOST"
-echo "API:      https://$API_APP.azurewebsites.net"
-echo "AI:       https://$AI_APP.azurewebsites.net"
-
-curl "https://$API_APP.azurewebsites.net/health"
-curl "https://$AI_APP.azurewebsites.net/health"
-```
-
-### MongoDB Atlas Network Access
-Add the .NET API outbound IP addresses to MongoDB Atlas:
-```bash
-az webapp show \
-  --resource-group "$RG" \
-  --name "$API_APP" \
-  --query outboundIpAddresses \
-  --output tsv
-```
-
-Add those IPs in MongoDB Atlas under **Network Access**.
-
-### Static App Refresh Support
-`Client/public/staticwebapp.config.json` configures Azure Static Web Apps to rewrite React client-side routes to `index.html`. This prevents 404s when refreshing routes such as `/login` or `/admin`.
-
----
-
-## 5. API Documentation
-
-### POST /api/chat
-Initiates a chat interaction.
-- **Body**: `{ "message": "string", "userId": "string" }`
-- **Response**: JSON object containing the AI reply.
-
-### GET /api/admin/stats
-Retrieves system statistics (Admin only).
-- **Query Param**: `userId` (ID of the requesting admin).
-- **Response**: Array of user objects including name, email, join date, initial question, and final result.
-
-### GET /health
-Returns API health status.
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| POST /api/user/register, POST /api/user/login | Public | Create a student account or sign in |
+| GET /api/user/me | Signed in | Read the current server-verified profile |
+| POST /api/chat | Signed in | Generate and save a reply to the supplied message |
+| GET /api/chat/current | Signed in | Restore the caller’s active conversation |
+| POST /api/chat/feedback | Signed in | Save a rating |
+| GET /api/admin/sessions | Admin | Read student session summaries |
+| GET /api/admin/learning | Admin | Review learning candidates |
+| GET /health | Public | Check the API’s MongoDB connection |

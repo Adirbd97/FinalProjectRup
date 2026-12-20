@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ruppin-advisor-adir
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      - key: ConnectionStrings__MongoDB
+        sync: false
+      - key: MongoDB__DatabaseName
+        value: RuppinAdvisor
+      - key: BootstrapAdmin__Email
+        sync: false
+      - key: BootstrapAdmin__Password
+        generateValue: true
+      - key: AI_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: AI_MODEL
+        value: openai/gpt-oss-120b
+      - key: AI_API_KEY
+        sync: false
