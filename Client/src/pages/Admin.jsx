@@ -11,7 +11,7 @@ import {
 } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 
-const Admin = () => {
+const Admin = ({ guest, onExit }) => {
     const [tab, setTab] = useState('sessions');
     const [stats, setStats] = useState([]);
     const [candidates, setCandidates] = useState([]);
@@ -21,8 +21,8 @@ const Admin = () => {
     const navigate = useNavigate();
     const { t, language, toggleLanguage } = useLanguage();
 
-    const userStr = localStorage.getItem('chatUser');
-    const user = userStr ? JSON.parse(userStr) : null;
+    const userStr = guest ? null : localStorage.getItem('chatUser');
+    const user = guest || (userStr ? JSON.parse(userStr) : null);
     const adminId = user?.userId || user?.UserId;
 
     useEffect(() => {
@@ -93,6 +93,7 @@ const Admin = () => {
                             <ArrowRight size={20} />
                         </button>
                         <button className="icon-btn" onClick={() => {
+                            if (onExit) return onExit();
                             localStorage.removeItem('chatUser');
                             navigate('/login');
                         }} title={t('logout')}>
@@ -188,7 +189,7 @@ const Admin = () => {
                                         <div key={c.id} className="learning-card">
                                             <div className="learning-card-head">
                                                 <span className="learning-category">{c.category}</span>
-                                                <span className="learning-confidence">{t('confidence')}: {confidenceLabel(c.confidence)}</span>
+                                                <span className="learning-confidence">{Number.isFinite(c.confidence) ? `${t('confidence')}: ${confidenceLabel(c.confidence)}` : ''}</span>
                                             </div>
                                             <div className="learning-fact">{c.fact}</div>
                                             <details className="learning-source">
