@@ -141,11 +141,13 @@ const translations = {
 
 export const LanguageProvider = ({ children }) => {
     const [language, setLanguage] = useState(() => {
-        return localStorage.getItem('appLang') || 'he';
+        try { return localStorage.getItem('appLang') === 'ar' ? 'ar' : 'he'; }
+        catch { return 'he'; }
     });
 
     useEffect(() => {
-        localStorage.setItem('appLang', language);
+        try { localStorage.setItem('appLang', language); } catch { /* Private browsing */ }
+        document.documentElement.lang = language;
         // document.documentElement.dir = 'rtl'; // Both are RTL
     }, [language]);
 
