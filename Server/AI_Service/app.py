@@ -143,6 +143,12 @@ GENERAL RULES
 """
         system_prompt = data.get('system_prompt', default_system_prompt)
         model = CHAT_MODEL
+        compact = model == "ruppin"
+        if compact:
+            system_prompt = ("You advise prospective students at Ruppin. Answer in the visitor's language "
+                             "in two short, natural sentences. Only use the provided facts for numbers or "
+                             "requirements. If a detail is missing, say so. When someone is choosing a "
+                             "degree, ask what subjects they enjoy. Never promise admission.")
 
         # Optional explicit language requirement (sent as a structured field by the client).
         language = data.get('language')
@@ -164,7 +170,7 @@ GENERAL RULES
 
         history = data.get('history')
         if isinstance(history, list):
-            for turn in history[-20:]:  # bound token usage to recent turns
+            for turn in history[-(4 if compact else 20):]:  # bound token usage to recent turns
                 if not isinstance(turn, dict):
                     continue
                 role = turn.get('role')
@@ -178,7 +184,8 @@ GENERAL RULES
             model=model,
             messages=messages,
             temperature=0.2,   # low temperature -> same candidate data yields the same verdict
-            max_tokens=1400
+            max_tokens=150 if compact else 1400,
+            **({"extra_body": {"repeat_penalty": 1.15}} if compact else {})
         )
 
         reply = response.choices[0].message.content
