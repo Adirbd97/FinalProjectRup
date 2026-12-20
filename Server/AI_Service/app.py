@@ -73,7 +73,7 @@ def guided_reply(data):
     schema = {"type": "object", "properties": {"choice": {"type": "string", "enum": list(choices)}},
               "required": ["choice"], "additionalProperties": False}
     try:
-        result = client.chat.completions.create(
+        result = client.with_options(timeout=24.0, max_retries=2).chat.completions.create(
             model=CHAT_MODEL,
             messages=[{"role": "system", "content": instructions},
                       {"role": "user", "content": f"Sources:\n{candidates}\nPrevious: {prior}\nCurrent: {question}"}],
@@ -87,12 +87,15 @@ def guided_reply(data):
     except Exception as exc:
         logger.warning("Guided inference unavailable (%s)", type(exc).__name__)
     # A sleeping inference server must not fabricate an answer or discard the visitor's question.
-    if records:
-        prefix = "מצאתי במאגר מידע שעשוי לעזור:" if not ar else "وجدت في قاعدة المعلومات ما قد يساعدك:"
-        return prefix + "\n" + records[0][2]
     text = question.casefold()
-    if any(w in text for w in ("מתלבט", "לבחור", "בחירת", "اختيار", "أختار", "احتار")):
+    if any(w in text for w in ("מתלבט", "לבחור", "בחירת", "אין לי כיוון", "اختيار", "أختار", "احتار")):
         return guidance["interests"][language_index]
+    if len(text) < 18 and any(w in text for w in ("שלום", "היי", "مرحبا", "أهلا")):
+        return guidance["greeting"][language_index]
+    if records:
+        intro = ("מצאתי את הנושאים הבאים במאגר. על איזה מהם תרצה להרחיב?"
+                 if not ar else "وجدت المواضيع الآتية في قاعدة المعلومات. أيّها تريد أن تعرف عنه أكثر؟")
+        return intro + "\n" + "\n".join("• " + item[2] for item in records[:2])
     return guidance["missing"][language_index]
 
 
