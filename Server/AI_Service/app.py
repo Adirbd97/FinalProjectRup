@@ -57,9 +57,13 @@ def guided_reply(data):
             "אין לי במאגר הפרויקט מידע מספיק כדי לענות על זה במדויק. אפשר לציין את שם המסלול ואת הפרט שמעניין אותך, למשל תנאי קבלה, התמחות או שכר לימוד.",
             "لا تتوفر في قاعدة معلومات المشروع تفاصيل كافية للإجابة بدقة. يمكنك ذكر اسم البرنامج وما تريد معرفته عنه، مثل شروط القبول أو التخصصات أو الرسوم."),
     }
+    language_index = 1 if ar else 0
+    exploring = ("מתלבט מה ללמוד", "לבחור תחום", "בחירת תואר", "לבחור תואר", "לבחור מסלול", "לבחור תחום לימודים",
+                 "אין לי כיוון", "מה לשאול את עצמי", "أختار تخصص", "اختيار تخصص", "ماذا أدرس", "ما الذي يناسبني")
+    if any(phrase in question for phrase in exploring):
+        return guidance["interests"][language_index]
     records = [r.partition(" | ") for r in (data.get("context") or []) if isinstance(r, str) and " | " in r]
     choices = {f"fact{i}": text for i, (_, _, text) in enumerate(records)}
-    language_index = 1 if ar else 0
     choices.update({key: pair[language_index] for key, pair in guidance.items()})
     history = [t for t in (data.get("history") or []) if t.get("role") == "user"]
     prior = history[-1]["content"][:300] if history else ""
