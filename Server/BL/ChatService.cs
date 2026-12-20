@@ -92,8 +92,14 @@ public class ChatService : IChatService
         if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("Message is required", nameof(message));
         if (string.IsNullOrWhiteSpace(userId)) throw new ArgumentException("User ID is required", nameof(userId));
 
-        var context = await RetrieveContextAsync(message.Trim());
-        var reply = await _aiProvider.GenerateChatReplyAsync(message.Trim(), context, history, language, persona);
+        var question = message.Trim();
+        var facts = await _knowledgeCache.GetFactsAsync();
+        var reply = AdvisorLookup.Answer(question, language, history, facts);
+        if (reply == null)
+        {
+            var context = await RetrieveContextAsync(question);
+            reply = await _aiProvider.GenerateChatReplyAsync(question, context, history, language, persona);
+        }
         await LogChatInteraction(userId, message.Trim(), reply);
         return reply;
     }
