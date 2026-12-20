@@ -6,15 +6,19 @@
 
 > Originally developed in [nevoiflah/FinalProjectRina](https://github.com/nevoiflah/FinalProjectRina). This repository keeps the full commit history of the team.
 
-## Run the full application
+## [Open the live advisor](https://finalprojectrup-production.up.railway.app/)
 
-The React site, ASP.NET Core API and Python model service run together in the root Dockerfile. MongoDB stores accounts, conversations, knowledge and feedback. A signed-in student can ask a question and reload the chat to see their saved conversation. Only administrators can open the dashboard and read student sessions.
+Choose Hebrew or Arabic, register a student account, and sign in. Try asking **מה שכר הלימוד לתואר ראשון?** or **ما هي شروط القبول لعلوم الحاسوب؟**. Refresh the chat to restore your saved conversation. The knowledge base contains the team's 2026 academic snapshot.
 
-The Render Blueprint in `render.yaml` selects a **Free** web service. Use an Atlas **Free (M0)** database in your own account. Create a database user limited to `readWrite` on `RuppinAdvisor` and allow the web service's outbound IP ranges in Atlas. Supply the MongoDB URI, administrator email, and a Groq API key from an organization on its Free plan in the host's secret settings. Keep the model service on its Free plan. The host generates the initial admin password, which the account owner can view in its private environment settings. New signups receive student access. The database outlives web-service restarts. Cold starts and model rate limits apply on free plans.
+## How the live application runs
+
+The public Railway service hosts the React client, ASP.NET Core API and Python advisor. Private MongoDB storage holds user accounts, conversations, feedback and approved knowledge. A separate private service runs Qwen3.5-0.8B via llama.cpp on CPU. Student accounts can access their own chat. The server checks the authenticated user's role before every administrative API request. The administrator can review conversations at `/admin`.
+
+GitHub Actions builds both Docker images from this repository. The live configuration references the private MongoDB URL and the private model service. Only the web service has a public domain. The Railway workspace uses its free allowance, so idle services can take time to wake and service pauses if the allowance runs out. Administrator credentials are stored in Railway's private environment settings.
 
 For a local Docker build, run `docker build -t ruppin-advisor .`, then `docker run --rm --env-file advisor.env -p 127.0.0.1:10000:10000 ruppin-advisor`. In your private env file set `ConnectionStrings__MongoDB`, `MongoDB__DatabaseName`, `BootstrapAdmin__Email`, `BootstrapAdmin__Password` (16+ characters), `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`. The MongoDB and OpenAI-compatible inference endpoints must be reachable from the container. A local inference server can be used without a paid API. For plain HTTP on localhost, set `ASPNETCORE_ENVIRONMENT=Development`. Open `http://localhost:10000`. Text chat works independently of browser speech support. The academic information is the project’s 2026 snapshot.
 
-The [GitHub Pages preview](https://adirbd97.github.io/FinalProjectRup/) runs in a single browser tab, with local knowledge search and optional on-device inference.
+The [GitHub Pages link](https://adirbd97.github.io/FinalProjectRup/) forwards visitors to the live site.
 
 ## Project Poster
 
