@@ -1,0 +1,36 @@
+.demo-shell { max-width: 880px; height: min(800px, 92dvh); }
+.demo-header { direction: rtl; padding: 20px 24px; flex-wrap: wrap; }
+.demo-brand, .demo-nav, .demo-tools, .demo-footer, .demo-footer div { display: flex; align-items: center; gap: 12px; }
+.demo-brand img { border-radius: 10px; background: white; padding: 4px; object-fit: contain; }
+.demo-header h1 { font-size: clamp(18px, 3vw, 24px); }
+.demo-eyebrow { font-size: 12px; color: #d7e8f5; margin-bottom: 3px; }
+.demo-nav { gap: 6px; }
+.demo-nav button, .demo-prompts button, .demo-tools button { font: inherit; border: 1px solid #b8cede; border-radius: 8px; padding: 8px 11px; background: #fff; color: #164c75; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.demo-nav button { color: white; background: transparent; border-color: #ffffff69; font-size: 13px; }
+.demo-thread { min-height: 100px; }
+.demo-welcome { max-width: 570px; margin: auto; }
+.demo-welcome h2 { color: #194b70; font-size: clamp(25px,4vw,36px); letter-spacing: -.02em; }
+.demo-welcome p { line-height: 1.7; color:#465b6c; margin: 10px 0 21px; }
+.demo-prompts { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo-prompts button:hover, .demo-tools button:hover { background:#ecf4f8; }
+.demo-response { align-self: flex-end; max-width: 85%; }
+.demo-response .message { max-width: 100%; }
+.demo-response small { color:#526477; display:block; padding:0 3px 5px; }
+.demo-response .message-feedback { margin:5px 0 0; }
+.demo-compose { gap: 8px; }
+.demo-compose p { color:#385369; font-size: 13px; line-height: 1.55; }
+.demo-tools, .demo-footer { justify-content:space-between; align-items:flex-start; flex-wrap:wrap; font-size:13px; }
+.demo-tools details { flex:1; min-width:150px; }
+.demo-tools details[open] { max-height: 23dvh; overflow-y:auto; }
+.demo-tools summary { cursor:pointer; color:#285873; padding: 6px 0; }
+.demo-tools details p { margin:4px 0 8px; overflow-wrap:anywhere; }
+.demo-tools button:disabled, .demo-prompts button:disabled { opacity:.6; cursor:default; }
+.demo-footer { background:#f1f5f8; border-top:1px solid #d9e4ec; padding:9px 24px; color:#445a6b; gap:5px; }
+.demo-footer a, .demo-footer button { color:#285873; font:inherit; background:none; border:0; text-decoration:underline; cursor:pointer; }
+@media(max-width:760px) {
+  .demo-shell { height:100dvh; }
+  .demo-header { padding:12px; gap:8px; }
+  .demo-layout { min-height:100dvh; }
+  .demo-welcome { margin:auto 4px; }
+  .demo-footer { font-size:11px; padding:8px 12px; }
+}
